@@ -1,0 +1,212 @@
+/* src/styles/ui.module.css */
+
+/* --- БАЗОВЫЕ КОНТЕЙНЕРЫ --- */
+.overlayWrapper {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.panel {
+  pointer-events: auto;
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border-radius: 8px;
+  padding: 15px 20px;
+  color: #ffffff;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* --- ТИПОГРАФИКА И ЛЕЙАУТ --- */
+.flexRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  font-size: 18px;
+  margin: 0 0 5px 0;
+  font-weight: 600;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: #9ca3af;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.statusOnline { color: #4ade80; }
+.statusOffline { color: #f87171; }
+
+.telemetryGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  font-size: 14px;
+}
+
+/* --- КНОПКИ (UI Controls) --- */
+.btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 12px;
+  transition: all 0.2s ease-in-out;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btnPrimary { background: #2563eb; color: white; }
+.btnPrimary:hover { background: #1d4ed8; }
+
+.btnDanger { background: #dc2626; color: white; }
+.btnDanger:hover { background: #b91c1c; }
+
+.btnOutlineActive {
+  background: #4b5563;
+  border: 1px solid #4b5563;
+  color: white;
+}
+
+.btnOutlineInactive {
+  background: transparent;
+  border: 1px solid #4b5563;
+  color: #d1d5db;
+}
+.btnOutlineInactive:hover { background: rgba(75, 85, 99, 0.3); }
+
+/* --- КНОПКИ ДЖОЙСТИКА (Teleop) --- */
+.joystickGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 50px);
+  grid-template-rows: repeat(3, 50px);
+  gap: 10px;
+}
+
+.iconBtn {
+  background: #374151;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+.iconBtn:hover { background: #4b5563; }
+.iconBtn:active { transform: scale(0.95); }
+
+.iconBtnDanger { background: #ef4444; }
+.iconBtnDanger:hover { background: #dc2626; }
+
+/* --- АЛЕРТЫ --- */
+.alertBox {
+  margin-top: 15px;
+  padding: 10px;
+  background: rgba(220, 38, 38, 0.2);
+  border: 1px solid #ef4444;
+  border-radius: 4px;
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+/* --- МОДАЛЬНЫЕ ОКНА --- */
+.modalBackdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 50; /* Поверх всего UI */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  pointer-events: auto; /* Перехватываем клики, чтобы не нажимать на карту */
+}
+
+.modalContent {
+  background: rgba(30, 30, 30, 0.95);
+  border: 1px solid #444;
+  border-radius: 12px;
+  width: 450px;
+  max-width: 90vw;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 20px;
+  border-bottom: 1px solid #444;
+  background: rgba(40, 40, 40, 0.95);
+}
+
+.modalBody {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settingRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 15px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* --- КРАСИВЫЙ TOGGLE SWITCH (Тумблер) --- */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+}
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: #4b5563;
+  transition: 0.3s;
+  border-radius: 24px;
+}
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: 0.3s;
+  border-radius: 50%;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+input:checked + .slider {
+  background-color: #2563eb; /* Tailwind blue-600 */
+}
+input:checked + .slider:before {
+  transform: translateX(20px);
+}

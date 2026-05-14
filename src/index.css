@@ -1,0 +1,20 @@
+/* src/index.css */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body, html {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #121212; /* Темный фон карты по умолчанию */
+  color: #ffffff;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+}
