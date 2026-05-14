@@ -1,4 +1,3 @@
-// src/map/MapCanvas.jsx
 import React, { useEffect, useRef } from 'react';
 import * as PIXI from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
@@ -14,7 +13,7 @@ export const MapCanvas = () => {
   const appRef = useRef(null);
 
   useEffect(() => {
-    // === 1. ИНИЦИАЛИЗАЦИЯ PIXI ===
+    // === 1. PIXI Init ===
     const app = new PIXI.Application({
       width: window.innerWidth,
       height: window.innerHeight,
@@ -40,14 +39,15 @@ export const MapCanvas = () => {
     app.stage.addChild(viewport);
     viewport.drag().pinch().wheel();
 
-    // === 2. СЛОИ (Z-Index сортировка) ===
+    // === 2. Layers (Z-Index sort) ===
     const layerMap = new PIXI.Container();
-    const layerHeatmap = new PIXI.Container(); // Слой для Гауссианы
+    const layerHeatmap = new PIXI.Container();
+    const layerGlobalPath = new PIXI.Container();
+    const layerLocalPath = new PIXI.Container();
     const layerGrid = new PIXI.Container();
     const layerObstacles = new PIXI.Container();
     const layerBoat = new PIXI.Container();
-    const layerGlobalPath = new PIXI.Container();
-    const layerLocalPath = new PIXI.Container();
+    
     
     viewport.addChild(layerMap);
     viewport.addChild(layerHeatmap);
@@ -57,14 +57,12 @@ export const MapCanvas = () => {
     viewport.addChild(layerObstacles);
     viewport.addChild(layerBoat);
 
-    // Создаем объекты графики
     const globalPathGraphic = new PIXI.Graphics();
     layerGlobalPath.addChild(globalPathGraphic);
 
     const localPathGraphic = new PIXI.Graphics();
     layerLocalPath.addChild(localPathGraphic);
 
-    // --- Отрисовка базовой визуальной сетки ---
     const grid = new PIXI.Graphics();
 
     grid.lineStyle(1, 0x333333, 0.5);
@@ -75,15 +73,14 @@ export const MapCanvas = () => {
 
     layerGrid.addChild(grid);
 
-    // --- Спрайт для OccupancyGrid (Статическая карта) ---
+    // Sprites
     const mapSprite = new PIXI.Sprite();
-    mapSprite.anchor.set(0, 1); // ROS карты строятся от нижнего левого угла
+    mapSprite.anchor.set(0, 1);
     layerMap.addChild(mapSprite);
 
-    // Heatmap sprite
     const heatmapSprite = new PIXI.Sprite(); heatmapSprite.anchor.set(0, 1); layerHeatmap.addChild(heatmapSprite);
 
-    // --- Маркер Цели (Зеленый крест) ---
+    // Markers
     const targetMarker = new PIXI.Graphics();
 
     targetMarker.lineStyle(2, 0x10b981).drawCircle(0, 0, 10);
@@ -92,16 +89,15 @@ export const MapCanvas = () => {
     targetMarker.visible = false;
     layerGrid.addChild(targetMarker);
 
-    // --- Лодка ---
-    const boat = new PIXI.Graphics();
-    boat.beginFill(0x2563eb).lineStyle(2, 0xffffff, 0.8);
-    boat.drawPolygon([-10, 15, 10, 15, 10, -10, 0, -20, -10, -10]);
-    boat.endFill();
-    layerBoat.addChild(boat);
+    const boatMarker = new PIXI.Graphics();
+    boatMarker.beginFill(0x2563eb).lineStyle(2, 0xffffff, 0.8);
+    boatMarker.drawPolygon([-10, 15, 10, 15, 10, -10, 0, -20, -10, -10]);
+    boatMarker.endFill();
+    layerBoat.addChild(boatMarker);
 
     viewport.moveCenter(0, 0);
 
-    // === 3. ОБРАБОТКА КЛИКА (УПРАВЛЕНИЕ) ===
+    // === CLICK HANDLER ===
     viewport.on('clicked', (e) => {
       if (useAppStore.getState().mode !== 'AUTONOMOUS') return;
       const worldPos = e.world;
@@ -114,8 +110,8 @@ export const MapCanvas = () => {
       targetMarker.visible = true;
     });
 
-    // === 4. ДИНАМИЧЕСКИЕ ОБЪЕКТЫ (Локальный стейт Pixi) ===
-    // Храним препятствия по ID: { graphics: PIXI.Graphics, lastSeen: number }
+    // === 4. Dynamic Objects (Local state Pixi) ===
+    // Saved by ID: { graphics: PIXI.Graphics, lastSeen: number }
     const dynamicObstaclesPool = new Map(); 
 
     const updateDynamicObstacles = (tracks) => {
@@ -218,7 +214,7 @@ export const MapCanvas = () => {
       }
     };
 
-    // === 5. ПОДПИСКИ ИЛИ MOCK-ДАННЫЕ ===
+    // === 5. Subs and mock data ===
     if (USE_MOCK) {
       let time = 0;
       
@@ -302,8 +298,8 @@ export const MapCanvas = () => {
         let rawYaw = time + Math.PI / 2;
         const yaw = Math.atan2(Math.sin(rawYaw), Math.cos(rawYaw));
 
-        boat.x = posX * SCALE; boat.y = -posY * SCALE; boat.rotation = -yaw + Math.PI / 2;
-        if (useAppStore.getState().isCameraLocked) viewport.moveCenter(boat.x, boat.y);
+        boatMarker.x = posX * SCALE; boatMarker.y = -posY * SCALE; boatMarker.rotation = -yaw + Math.PI / 2;
+        if (useAppStore.getState().isCameraLocked) viewport.moveCenter(boatMarker.x, boatMarker.y);
 
         // Динамические препятствия
         const mockTracks = [
@@ -414,11 +410,11 @@ export const MapCanvas = () => {
             const q = msg.pose.pose.orientation;
             const yaw = Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
 
-            boat.x = posX * SCALE;
-            boat.y = -posY * SCALE; 
-            boat.rotation = -yaw + Math.PI / 2;
+            boatMarker.x = posX * SCALE;
+            boatMarker.y = -posY * SCALE; 
+            boatMarker.rotation = -yaw + Math.PI / 2;
 
-            if (useAppStore.getState().isCameraLocked) viewport.moveCenter(boat.x, boat.y);
+            if (useAppStore.getState().isCameraLocked) viewport.moveCenter(boatMarker.x, boatMarker.y);
 
             const now = Date.now();
             if (now - lastUiUpdateTime > 100) {

@@ -3,21 +3,22 @@ import { create } from 'zustand';
 export const useAppStore = create((set) => ({
   connectionStatus: 'DISCONNECTED', // 'DISCONNECTED', 'CONNECTING', 'CONNECTED', 'ERROR', 'MOCK'
   mode: 'AUTONOMOUS',               // 'AUTONOMOUS' или 'MANUAL'
-  isCameraLocked: true,             // Следить ли за лодкой на карте
-  showHeatmap: true, // Включено по умолчанию
+  isCameraLocked: true,
+  showHeatmap: true,
   isSettingsOpen: false,
   
-  // 2. Телеметрия (обновляется из ROS)
+  // 2. Telemetry (Updated from ROS)
   telemetry: {
     x: 0,
     y: 0,
-    heading: 0, 
+    heading: 0,
     linearSpeed: 0,
     angularSpeed: 0,
-    replanAlert: false, // Флаг для /replan_request
+    replanAlert: false,
   },
 
-  // 3. Экшены для изменения состояния
+  // 3. Actions to change state
+
   setConnectionStatus: (status) => set({ connectionStatus: status }),
 
   toggleHeatmap: () => set((state) => ({ showHeatmap: !state.showHeatmap })),
@@ -34,7 +35,6 @@ export const useAppStore = create((set) => ({
 
   triggerReplanAlert: () => {
     set((state) => ({ telemetry: { ...state.telemetry, replanAlert: true } }));
-    // Сбрасываем алерт через 3 секунды
     setTimeout(() => {
       set((state) => ({ telemetry: { ...state.telemetry, replanAlert: false } }));
     }, 3000);

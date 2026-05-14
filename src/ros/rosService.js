@@ -4,7 +4,7 @@ import { useAppStore } from '../store/useAppStore';
 class RosService {
   constructor() {
     this.ros = null;
-    this.url = 'ws://localhost:9090'; // URL твоего rosbridge
+    this.url = 'ws://localhost:9090'; // rosbridge URL
     this.reconnectTimer = null;
   }
 
@@ -43,11 +43,11 @@ class RosService {
         if (connectionStatus === 'DISCONNECTED' || connectionStatus === 'ERROR') {
           this.connect();
         }
-      }, 5000); // Пробуем переподключиться каждые 5 секунд
+      }, 5000);
     }
   }
 
-  // Метод для инициализации критически важных топиков (без PixiJS)
+  // Critical topics initialization method for setting up critical topics (without PixiJS)
   setupCoreSubscribers() {
     const { triggerReplanAlert } = useAppStore.getState();
 
@@ -64,7 +64,7 @@ class RosService {
     });
   }
 
-  // Публикация команд в Manual Mode
+  // Command publishing in Manual Mode
   publishTwist(linearX, angularZ) {
     if (!this.ros || useAppStore.getState().connectionStatus !== 'CONNECTED') return;
 
@@ -85,9 +85,8 @@ class RosService {
   publishGoalPose(x, y) {
     const status = useAppStore.getState().connectionStatus;
     
-    // Если мы в режиме MOCK или отключены, просто логируем
     if (!this.ros || status !== 'CONNECTED') {
-      console.log(`🎯 [MOCK] Отправка цели: X = ${x.toFixed(2)}m, Y = ${y.toFixed(2)}m`);
+      console.log(`🎯 [MOCK] Sending goal: X = ${x.toFixed(2)}m, Y = ${y.toFixed(2)}m`);
       return;
     }
 
@@ -100,19 +99,19 @@ class RosService {
     const goalMsg = new ROSLIB.Message({
       header: {
         frame_id: 'map',
-        stamp: { secs: 0, nsecs: 0 } // В реальном ROS тут ставится текущее время
+        stamp: { secs: 0, nsecs: 0 } // In real ROS this is set to the current time
       },
       pose: {
         position: { x: x, y: y, z: 0.0 },
-        // Задаем нейтральную ориентацию (кватернион [0,0,0,1] = смотрим прямо по X)
+        // Neutral orientation (quaternion [0,0,0,1] = looking along X)
         orientation: { x: 0.0, y: 0.0, z: 0.0, w: 1.0 } 
       }
     });
 
     goalTopic.publish(goalMsg);
-    console.log(`✅ Цель отправлена в ROS: X=${x.toFixed(2)}, Y=${y.toFixed(2)}`);
+    console.log(`✅ Goal sent to ROS: X=${x.toFixed(2)}, Y=${y.toFixed(2)}`);
   }
 }
 
-// Экспортируем единственный экземпляр класса (Singleton)
+// Class Singleton
 export const rosService = new RosService();

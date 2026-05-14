@@ -1,6 +1,4 @@
-/* src/styles/ui.module.css */
-
-/* --- БАЗОВЫЕ КОНТЕЙНЕРЫ --- */
+/* --- Basic containers --- */
 .overlayWrapper {
   position: absolute;
   inset: 0;
@@ -19,7 +17,7 @@
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
 }
 
-/* --- ТИПОГРАФИКА И ЛЕЙАУТ --- */
+/* --- Typography and layout --- */
 .flexRow {
   display: flex;
   align-items: center;
@@ -50,7 +48,7 @@
   font-size: 14px;
 }
 
-/* --- КНОПКИ (UI Controls) --- */
+/* --- UI Controls --- */
 .btn {
   padding: 8px 16px;
   border: none;
@@ -83,7 +81,7 @@
 }
 .btnOutlineInactive:hover { background: rgba(75, 85, 99, 0.3); }
 
-/* --- КНОПКИ ДЖОЙСТИКА (Teleop) --- */
+/* --- JOYSTICK BUTTONS (Teleop) --- */
 .joystickGrid {
   display: grid;
   grid-template-columns: repeat(3, 50px);
@@ -108,7 +106,7 @@
 .iconBtnDanger { background: #ef4444; }
 .iconBtnDanger:hover { background: #dc2626; }
 
-/* --- АЛЕРТЫ --- */
+/* --- ALERTS --- */
 .alertBox {
   margin-top: 15px;
   padding: 10px;
@@ -120,18 +118,18 @@
   font-weight: bold;
 }
 
-/* --- МОДАЛЬНЫЕ ОКНА --- */
+/* --- Modal windows --- */
 .modalBackdrop {
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  z-index: 50; /* Поверх всего UI */
+  z-index: 50;
   display: flex;
   justify-content: center;
   align-items: center;
-  pointer-events: auto; /* Перехватываем клики, чтобы не нажимать на карту */
+  pointer-events: auto;
 }
 
 .modalContent {
@@ -172,7 +170,7 @@
   border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-/* --- КРАСИВЫЙ TOGGLE SWITCH (Тумблер) --- */
+/* --- TOGGLE SWITCH --- */
 .switch {
   position: relative;
   display: inline-block;
@@ -205,7 +203,7 @@
   box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 }
 input:checked + .slider {
-  background-color: #2563eb; /* Tailwind blue-600 */
+  background-color: #2563eb;
 }
 input:checked + .slider:before {
   transform: translateX(20px);

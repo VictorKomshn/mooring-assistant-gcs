@@ -1,4 +1,3 @@
-// src/components/DashboardUI.jsx
 import React from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { rosService } from '../ros/rosService';
@@ -7,7 +6,7 @@ import {
   Navigation, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Square,
   Settings
 } from 'lucide-react';
-import ui from '../styles/ui.module.css'; // Импортируем наш UI Kit
+import ui from '../styles/ui.module.css';
 
 export const DashboardUI = () => {
   const { connectionStatus, mode, isCameraLocked, telemetry, setMode, toggleCameraLock } = useAppStore();
@@ -19,7 +18,7 @@ export const DashboardUI = () => {
   return (
     <div className={ui.overlayWrapper}>
       
-      {/* --- ВЕРХНЯЯ ПАНЕЛЬ (Статус и Режим) --- */}
+      {/* --- Status and Mode --- */}
       <div className={ui.panel} style={{ position: 'absolute', top: 20, left: 20, display: 'flex', gap: '20px' }}>
         <div>
           <h2 className={ui.title}>Catamaran GCS</h2>
@@ -51,14 +50,14 @@ export const DashboardUI = () => {
             className={`${ui.btn} ${ui.btnOutlineInactive}`}
             onClick={() => useAppStore.getState().setSettingsOpen(true)}
             style={{ marginLeft: '10px', padding: '8px' }}
-            title="Настройки"
+            title="Settings"
           >
             <Settings size={18} />
           </button>
         </div>
       </div>
 
-      {/* --- ПАНЕЛЬ ТЕЛЕМЕТРИИ (Справа) --- */}
+      {/* --- Telemetry --- */}
       <div className={ui.panel} style={{ position: 'absolute', top: 20, right: 20, width: '250px' }}>
         <h3 className={`${ui.flexRow} ${ui.subtitle}`}>
           <Navigation size={16} /> TELEMETRY
@@ -79,7 +78,7 @@ export const DashboardUI = () => {
         )}
       </div>
 
-      {/* --- ПАНЕЛЬ РУЧНОГО УПРАВЛЕНИЯ (Внизу справа) --- */}
+      {/* --- Manual drive panel --- */}
       {mode === 'MANUAL' && (
         <div className={ui.panel} style={{ position: 'absolute', bottom: 30, right: 30, borderRadius: '20px' }}>
           <div className={ui.joystickGrid}>
