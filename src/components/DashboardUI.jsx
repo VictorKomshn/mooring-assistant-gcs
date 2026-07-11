@@ -4,7 +4,7 @@ import { rosService } from '../ros/rosService';
 import { 
   Wifi, WifiOff, AlertTriangle, Crosshair, 
   Navigation, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Square,
-  Settings
+  Settings, Battery, Anchor, Target
 } from 'lucide-react';
 import ui from '../styles/ui.module.css';
 
@@ -58,11 +58,18 @@ export const DashboardUI = () => {
       </div>
 
       {/* --- Telemetry --- */}
-      <div className={ui.panel} style={{ position: 'absolute', top: 20, right: 20, width: '250px' }}>
-        <h3 className={`${ui.flexRow} ${ui.subtitle}`}>
-          <Navigation size={16} /> TELEMETRY
-        </h3>
-        
+      <div className={ui.panel} style={{ position: 'absolute', top: 20, right: 20, width: '260px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+
+          <h3 className={`${ui.flexRow} ${ui.subtitle}`} style={{ margin: 0}}>
+            <Navigation size={16} /> TELEMETRY
+          </h3>
+          <div className={ui.flexRow} style={{ color: '#4ade80', fontSize: '14px', fontWeight: 'bold' }} title="Awaiting /battery_topic">
+              <Battery size={16} /> <span>{telemetry.batteryLevel ?? 85}%</span>
+          </div>
+        </div>  
+
+
         <div className={ui.telemetryGrid}>
           <div><strong>X:</strong> {telemetry.x.toFixed(2)}m</div>
           <div><strong>Y:</strong> {telemetry.y.toFixed(2)}m</div>
@@ -74,6 +81,13 @@ export const DashboardUI = () => {
           <div className={`${ui.flexRow} ${ui.alertBox}`}>
             <AlertTriangle size={16} />
             TEB PLANNER STUCK! REPLANNING...
+          </div>
+        )}
+
+        {telemetry.isMoored && (
+          <div className={`${ui.flexRow} ${ui.alertBox}`} style={{ color: '#4ade80', borderColor: '#4ade80', backgroundColor: 'rgba(74, 222, 128, 0.1)', marginTop: '10px' }}>
+            <Anchor size={16} />
+            MOORING COMPLETE!
           </div>
         )}
       </div>

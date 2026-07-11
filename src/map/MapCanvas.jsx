@@ -6,11 +6,12 @@ import { useAppStore } from '../store/useAppStore';
 import { rosService } from '../ros/rosService';
 import { USE_MOCK } from '../App';
 
-const SCALE = 20;
+const SCALE = 50;
 
 export const MapCanvas = () => {
   const canvasRef = useRef(null);
   const appRef = useRef(null);
+  const rosTimerRef = useRef(null);
 
   useEffect(() => {
     // === 1. PIXI Init ===
@@ -42,6 +43,7 @@ export const MapCanvas = () => {
     // === 2. Layers (Z-Index sort) ===
     const layerMap = new PIXI.Container();
     const layerHeatmap = new PIXI.Container();
+    const layerDock = new PIXI.Container();
     const layerGlobalPath = new PIXI.Container();
     const layerLocalPath = new PIXI.Container();
     const layerGrid = new PIXI.Container();
@@ -51,11 +53,15 @@ export const MapCanvas = () => {
     
     viewport.addChild(layerMap);
     viewport.addChild(layerHeatmap);
+    viewport.addChild(layerDock);
     viewport.addChild(layerGlobalPath);
     viewport.addChild(layerLocalPath);
     viewport.addChild(layerGrid);
     viewport.addChild(layerObstacles);
     viewport.addChild(layerBoat);
+
+    const dockGraphic = new PIXI.Graphics();
+    layerDock.addChild(dockGraphic);
 
     const globalPathGraphic = new PIXI.Graphics();
     layerGlobalPath.addChild(globalPathGraphic);
@@ -214,6 +220,27 @@ export const MapCanvas = () => {
       }
     };
 
+    const drawRotatedRect = (graphics, px, py, sx, sy, yaw, color, alpha) => {
+      graphics.beginFill(color, alpha);
+      const hw = sx / 2;
+      const hh = sy / 2;
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+
+      const rotate = (x, y) => ({
+        x: px + x * cos - y * sin,
+        y: py + x * sin + y * cos
+      });
+
+      const p1 = rotate(hw, hh);
+      const p2 = rotate(hw, -hh);
+      const p3 = rotate(-hw, -hh);
+      const p4 = rotate(-hw, hh);
+
+      graphics.drawPolygon([p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, p4.x, p4.y]);
+      graphics.endFill();
+    };
+
     // === 5. Subs and mock data ===
     if (USE_MOCK) {
       let time = 0;
@@ -351,6 +378,19 @@ export const MapCanvas = () => {
                 });
             }
             drawPath(localPathGraphic, { poses }, 0x3b82f6, 4, 1);
+
+            dockGraphic.clear();
+            const mockYaw = Math.PI / 4; 
+            const entranceX = tX - 2.5 * Math.cos(mockYaw);
+            const entranceY = tY - 2.5 * Math.sin(mockYaw);
+            
+            // Area (Синяя парковка)
+            const areaX = entranceX + 1.25 * Math.cos(mockYaw);
+            const areaY = entranceY + 1.25 * Math.sin(mockYaw);
+            drawRotatedRect(dockGraphic, areaX * SCALE, -areaY * SCALE, 2.5 * SCALE, 2.5 * SCALE, -mockYaw, 0x0080ff, 0.3);
+            
+            // Gate (Зеленые ворота)
+            drawRotatedRect(dockGraphic, entranceX * SCALE, -entranceY * SCALE, 0.2 * SCALE, 2.5 * SCALE, -mockYaw, 0x00ff00, 0.8);
         }
 
         const now = Date.now();
@@ -363,127 +403,254 @@ export const MapCanvas = () => {
       }, 33);
     } else {
       // --- РЕАЛЬНЫЙ ROS MODE ---
-      const checkRosInterval = setInterval(() => {
+      
+      // Создаем постоянные холсты для карт один раз, чтобы избежать пересоздания памяти
+      const rosMapCanvas = document.createElement('canvas');
+      const rosHeatmapCanvas = document.createElement('canvas');
+      
+      // Сразу инициализируем их пустыми текстурами
+      mapSprite.texture = PIXI.Texture.from(rosMapCanvas);
+      heatmapSprite.texture = PIXI.Texture.from(rosHeatmapCanvas);
+
+      // Локальный буфер для хранения САМЫХ СВЕЖИХ данных из ROS
+      // Это спасет от асинхронной тряски экрана
+      const rosState = {
+        boatX: 0,
+        boatY: 0,
+        boatYaw: 0,
+        linearSpeed: 0,
+        needsTelemetryUpdate: false
+      };
+
+      const checkRosInterval = () => {
         if (rosService.ros && useAppStore.getState().connectionStatus === 'CONNECTED') {
-          clearInterval(checkRosInterval);
+          if (rosTimerRef.current) {
+            clearInterval(rosTimerRef.current);
+            rosTimerRef.current = null;
+          }
           
-            // Подписка на APF (Gaussian Field)
+          console.log("📡 Успешное подключение! Инициализация подписок ROS 2...");
+          
+          // 1. Подписка на APF (Gaussian Field)
           const apfSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/apf_gaussian_field', messageType: 'nav_msgs/OccupancyGrid' });
           apfSub.subscribe((grid) => {
             heatmapSprite.visible = useAppStore.getState().showHeatmap;
             if (!heatmapSprite.visible) return;
 
             const width = grid.info.width; const height = grid.info.height;
-            const canvas = document.createElement('canvas');
-            canvas.width = width; canvas.height = height;
-            const ctx = canvas.getContext('2d');
+            
+            // Динамически меняем размер существующего холста, если сетка изменилась
+            if (rosHeatmapCanvas.width !== width || rosHeatmapCanvas.height !== height) {
+              rosHeatmapCanvas.width = width; rosHeatmapCanvas.height = height;
+            }
+
+            const ctx = rosHeatmapCanvas.getContext('2d');
             const imgData = ctx.createImageData(width, height);
 
-            for (let i = 0; i < grid.data.length; i++) {
-              const val = grid.data[i];
-              let r=0, g=0, b=0, a=0;
-              
-              if (val > 0) {
-                // Перевод 0-100 в Heatmap (Jet)
-                const t = val / 100;
-                if (t < 0.25) { r=0; g=t*4*255; b=255; }
-                else if (t < 0.5) { r=0; g=255; b=(0.5-t)*4*255; }
-                else if (t < 0.75) { r=(t-0.5)*4*255; g=255; b=0; }
-                else { r=255; g=(1.0-t)*4*255; b=0; }
-                a = t * 180; // Прозрачность усиливается к препятствию
-              }
+            // for (let i = 0; i < grid.data.length; i++) {
+            //   const val = grid.data[i];
+            //   let r=0, g=0, b=0, a=0;
+            //   if (val > 0) {
+            //     const t = val / 100;
+            //     if (t < 0.25) { r=0; g=t*4*255; b=255; }
+            //     else if (t < 0.5) { r=0; g=255; b=(0.5-t)*4*255; }
+            //     else if (t < 0.75) { r=(t-0.5)*4*255; g=255; b=0; }
+            //     else { r=255; g=(1.0-t)*4*255; b=0; }
+            //     a = t * 180;
+            //   }
+            //   const idx = i * 4;
+            //   imgData.data[idx] = r; imgData.data[idx+1] = g; imgData.data[idx+2] = b; imgData.data[idx+3] = a;
+            // }
+            for (let y = 0; y < height; y++) {
+              for (let x = 0; x < width; x++) {
+                const rosIdx = y * width + x;
+                const canvasY = height - 1 - y; // Переворачиваем Y
+                const canvasIdx = (canvasY * width + x) * 4;
 
-              const idx = i * 4;
-              imgData.data[idx] = r; imgData.data[idx+1] = g; imgData.data[idx+2] = b; imgData.data[idx+3] = a;
+                const val = grid.data[rosIdx];
+                let r=0, g=0, b=0, a=0;
+                
+                if (val > 0) {
+                  const t = val / 100;
+                  if (t < 0.25) { r=0; g=t*4*255; b=255; }
+                  else if (t < 0.5) { r=0; g=255; b=(0.5-t)*4*255; }
+                  else if (t < 0.75) { r=(t-0.5)*4*255; g=255; b=0; }
+                  else { r=255; g=(1.0-t)*4*255; b=0; }
+                  a = t * 180;
+                }
+
+                imgData.data[canvasIdx] = r; 
+                imgData.data[canvasIdx+1] = g; 
+                imgData.data[canvasIdx+2] = b; 
+                imgData.data[canvasIdx+3] = a;
+              }
             }
             ctx.putImageData(imgData, 0, 0);
-            heatmapSprite.texture = PIXI.Texture.from(canvas);
+
+            // МАГИЯ: Просто отправляем измененные пиксели в видеокарту без пересоздания текстуры
+            heatmapSprite.texture.update();
+
             heatmapSprite.scale.set(grid.info.resolution * SCALE); 
             heatmapSprite.position.set(grid.info.origin.position.x * SCALE, -grid.info.origin.position.y * SCALE);
           });
 
-          // Подписка на Одометрию
+          // 2. Подписка на Одометрию (Только собираем данные, не двигаем экран здесь!)
           const odomSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/odom', messageType: 'nav_msgs/Odometry' });
           odomSub.subscribe((msg) => {
-            const posX = msg.pose.pose.position.x;
-            const posY = msg.pose.pose.position.y;
+            rosState.boatX = msg.pose.pose.position.x * SCALE;
+            rosState.boatY = -msg.pose.pose.position.y * SCALE;
+            
             const q = msg.pose.pose.orientation;
-            const yaw = Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
-
-            boatMarker.x = posX * SCALE;
-            boatMarker.y = -posY * SCALE; 
-            boatMarker.rotation = -yaw + Math.PI / 2;
-
-            if (useAppStore.getState().isCameraLocked) viewport.moveCenter(boatMarker.x, boatMarker.y);
-
-            const now = Date.now();
-            if (now - lastUiUpdateTime > 100) {
-              useAppStore.getState().updateTelemetry({ x: posX, y: posY, heading: yaw, linearSpeed: msg.twist.twist.linear.x });
-              lastUiUpdateTime = now;
-            }
+            rosState.boatYaw = -Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)) + Math.PI / 2;
+            rosState.linearSpeed = msg.twist.twist.linear.x;
+            rosState.needsTelemetryUpdate = true;
           });
 
-          // Подписка на Динамические препятствия
-          const trackSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/dynamic_obstacles', messageType: 'boat_perception/TrackArray' });
+          // 3. Подписка на Динамические препятствия
+          const trackSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/dynamic_obstacles', messageType: 'boat_perception/TrackArray'});
           trackSub.subscribe((msg) => {
-            updateDynamicObstacles(msg.tracks); // Ожидаем массив tracks
+            updateDynamicObstacles(msg.tracks);
           });
 
-          // Подписка на Статическую карту (OccupancyGrid)
-          const mapSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/boat_map_2d', messageType: 'nav_msgs/OccupancyGrid' });
+          // 4. Подписка на Статическую карту (OccupancyGrid)
+          const mapSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/boat_map_2d', messageType: 'nav_msgs/OccupancyGrid', qos: {                // Явное указание QoS для rosbridge
+            reliability: 'best_effort',
+            durability: 'volatile'
+          }});
           mapSub.subscribe((grid) => {
-            const width = grid.info.width;
-            const height = grid.info.height;
-            const res = grid.info.resolution;
+            const width = grid.info.width; const height = grid.info.height;
 
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
+            if (rosMapCanvas.width !== width || rosMapCanvas.height !== height) {
+              rosMapCanvas.width = width; rosMapCanvas.height = height;
+            }
+
+            const ctx = rosMapCanvas.getContext('2d');
             const imgData = ctx.createImageData(width, height);
 
-            for (let i = 0; i < grid.data.length; i++) {
-              const val = grid.data[i];
-              let r=0, g=0, b=0, a=0;
-              
-              if (val === 100) { r=255; g=255; b=255; a=255; } // Препятствие (Белый)
-              else if (val === 0) { r=0; g=0; b=0; a=0; } // Свободно (Прозрачный)
-              else if (val === -1) { r=100; g=100; b=100; a=150; } // Неизвестно (Серый)
-              else { r = 255; g = 255 - val*2.5; b = 0; a = 200; } // Градиент вероятности (Желто-красный)
+            // for (let i = 0; i < grid.data.length; i++) {
+            //   const val = grid.data[i];
+            //   let r=0, g=0, b=0, a=0;
+            //   if (val === 100) { r=255; g=255; b=255; a=255; }
+            //   else if (val === 0) { r=0; g=0; b=0; a=0; }
+            //   else if (val === -1) { r=100; g=100; b=100; a=150; }
+            //   else { r = 255; g = 255 - val*2.5; b = 0; a = 200; }
+            //   const idx = i * 4;
+            //   imgData.data[idx] = r; imgData.data[idx+1] = g; imgData.data[idx+2] = b; imgData.data[idx+3] = a;
+            // }
+            for (let y = 0; y < height; y++) {
+              for (let x = 0; x < width; x++) {
+                const rosIdx = y * width + x;
+                
+                // МАГИЯ: Переворачиваем координату Y для Canvas
+                const canvasY = height - 1 - y; 
+                const canvasIdx = (canvasY * width + x) * 4;
 
-              const idx = i * 4;
-              imgData.data[idx] = r; imgData.data[idx+1] = g; imgData.data[idx+2] = b; imgData.data[idx+3] = a;
+                const val = grid.data[rosIdx];
+                let r=0, g=0, b=0, a=0;
+                
+                if (val === 100) { r=255; g=255; b=255; a=255; }
+                else if (val === 0) { r=0; g=0; b=0; a=0; }
+                else if (val === -1) { r=100; g=100; b=100; a=150; }
+                else { r = 255; g = 255 - val*2.5; b = 0; a = 200; }
+
+                imgData.data[canvasIdx] = r; 
+                imgData.data[canvasIdx+1] = g; 
+                imgData.data[canvasIdx+2] = b; 
+                imgData.data[canvasIdx+3] = a;
+              }
             }
             ctx.putImageData(imgData, 0, 0);
             
-            mapSprite.texture = PIXI.Texture.from(canvas);
-            mapSprite.scale.set(res * SCALE); 
+            // Обновляем текстуру карты плавно
+            mapSprite.texture.update();
+
+            mapSprite.scale.set(grid.info.resolution * SCALE); 
             mapSprite.position.set(grid.info.origin.position.x * SCALE, -grid.info.origin.position.y * SCALE);
           });
 
-          // Глобальный путь (A*) - Зеленая пунктирная или тонкая линия
-          const globalPathSub = new ROSLIB.Topic({
-            ros: rosService.ros,
-            name: '/boat_global_path',
-            messageType: 'nav_msgs/Path'
-          });
+          // 5. Глобальный путь (A*)
+          const globalPathSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/boat_global_path', messageType: 'nav_msgs/Path' });
           globalPathSub.subscribe((msg) => {
             drawPath(globalPathGraphic, msg, 0x10b981, 2, 0.6);
           });
 
-          // Локальная траектория (TEB) - Ярко-синяя толстая линия
-          const localPathSub = new ROSLIB.Topic({
-            ros: rosService.ros,
-            name: '/boat_local_path',
-            messageType: 'nav_msgs/Path'
-          });
+          // 6. Локальная траектория (TEB)
+          const localPathSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/boat_local_path', messageType: 'nav_msgs/Path' });
           localPathSub.subscribe((msg) => {
             drawPath(localPathGraphic, msg, 0x3b82f6, 4, 0.8);
           });
 
-          rosSubs.push(odomSub, trackSub, mapSub, globalPathSub, localPathSub, apfSub);
+          // 7. Оптимизированная цель (Refined Goal от PCA)
+          const optGoalSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/optimized_goal_pose', messageType: 'geometry_msgs/msg/PoseStamped' });
+          optGoalSub.subscribe((msg) => {
+            // Перемещаем маркер в ту точку, которую рассчитал GlobalPlanner
+            targetMarker.x = msg.pose.position.x * SCALE;
+            targetMarker.y = -msg.pose.position.y * SCALE;
+            targetMarker.visible = true;
+          });
+
+          // 8. Визуализация геометрии дока (Прямо из RViz MarkerArray)
+          const dockVizSub = new ROSLIB.Topic({ ros: rosService.ros, name: '/dock_viz', messageType: 'visualization_msgs/MarkerArray' });
+          dockVizSub.subscribe((msg) => {
+            dockGraphic.clear();
+            msg.markers.forEach(marker => {
+              if (marker.action === 2 || marker.action === 3) return; // DELETE или DELETEALL
+              if (marker.type !== 1) return; // Отрисовываем только CUBE
+
+              const q = marker.pose.orientation;
+              const rosYaw = 2 * Math.atan2(q.z, q.w);
+              const pixiYaw = -rosYaw; // Инвертируем Y для PIXI
+              
+              const px = marker.pose.position.x * SCALE;
+              const py = -marker.pose.position.y * SCALE;
+              const sx = marker.scale.x * SCALE; 
+              const sy = marker.scale.y * SCALE;
+
+              // Конвертация цвета из 0..1 Float в 0xRRGGBB Hex
+              const color = (Math.round(marker.color.r * 255) << 16) | 
+                            (Math.round(marker.color.g * 255) << 8) | 
+                            (Math.round(marker.color.b * 255));
+              
+              drawRotatedRect(dockGraphic, px, py, sx, sy, pixiYaw, color, marker.color.a);
+            });
+          });
+
+          rosSubs.push(odomSub, trackSub, mapSub, globalPathSub, localPathSub, apfSub, optGoalSub, dockVizSub);
         }
-      }, 500);
+      };
+
+      rosTimerRef.current = setInterval(checkRosInterval, 50);
+
+      //  ====================================================================
+      //  ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ РЕНДЕРА (PIXI TICKER)
+      //  Он выполняется синхронно с монитором и убирает всю тряску
+      // ====================================================================
+      app.ticker.add(() => {
+        if (!boatMarker || boatMarker.destroyed || !boatMarker.transform) return;
+
+        // Применяем координаты лодки синхронно с кадрами видеокарты
+        boatMarker.x = rosState.boatX;
+        boatMarker.y = rosState.boatY;
+        boatMarker.rotation = rosState.boatYaw;
+
+        // Двигаем камеру плавно за лодкой, если включен замок
+        if (useAppStore.getState().isCameraLocked) {
+          viewport.moveCenter(boatMarker.x, boatMarker.y);
+        }
+
+        // Обновляем телеметрию в левой панели без фанатизма (раз в 100мс)
+        const now = Date.now();
+        if (rosState.needsTelemetryUpdate && now - lastUiUpdateTime > 100) {
+          useAppStore.getState().updateTelemetry({
+            x: rosState.boatX / SCALE,
+            y: -rosState.boatY / SCALE,
+            heading: -rosState.boatYaw + Math.PI / 2,
+            linearSpeed: rosState.linearSpeed,
+          });
+          rosState.needsTelemetryUpdate = false;
+          lastUiUpdateTime = now;
+        }
+      });
     }
 
     const handleResize = () => {
@@ -492,11 +659,22 @@ export const MapCanvas = () => {
     };
     window.addEventListener('resize', handleResize);
 
+    // === ФУНКЦИЯ ОЧИСТКИ (CLEANUP) ===
     return () => {
       window.removeEventListener('resize', handleResize);
       if (mockInterval) clearInterval(mockInterval);
-      rosSubs.forEach(sub => sub.unsubscribe());
-      if (appRef.current) appRef.current.destroy(true, { children: true, texture: true, baseTexture: true });
+      
+      rosSubs.forEach(sub => {
+        try { sub.unsubscribe(); } catch(e) {}
+      });
+      
+      if (rosTimerRef.current) {
+        clearInterval(rosTimerRef.current);
+      }
+      
+      if (appRef.current) {
+        appRef.current.destroy(true, { children: true, texture: true, baseTexture: true });
+      }
     };
   }, []);
 

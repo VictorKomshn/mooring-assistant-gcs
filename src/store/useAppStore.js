@@ -6,6 +6,7 @@ export const useAppStore = create((set) => ({
   isCameraLocked: true,
   showHeatmap: true,
   isSettingsOpen: false,
+  isMoored: false,
   
   // 2. Telemetry (Updated from ROS)
   telemetry: {

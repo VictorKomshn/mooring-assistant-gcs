@@ -62,6 +62,15 @@ class RosService {
       console.warn('⚠️ Local Planner stuck! Replan requested.');
       triggerReplanAlert();
     });
+
+    const mooredListener = new ROSLIB.Topic({
+      ros: this.ros,
+      name: '/is_moored',
+      messageType: 'std_msgs/Bool'
+    });
+    mooredListener.subscribe((msg) => {
+      useAppStore.getState().updateTelemetry({ isMoored: msg.data });
+    });
   }
 
   // Command publishing in Manual Mode
@@ -74,10 +83,10 @@ class RosService {
       messageType: 'geometry_msgs/Twist'
     });
 
-    const twist = new ROSLIB.Message({
+    const twist = new {
       linear: { x: linearX, y: 0.0, z: 0.0 },
       angular: { x: 0.0, y: 0.0, z: angularZ }
-    });
+    };
 
     cmdVelTopic.publish(twist);
   }
@@ -96,7 +105,7 @@ class RosService {
       messageType: 'geometry_msgs/PoseStamped'
     });
 
-    const goalMsg = new ROSLIB.Message({
+    const goalMsg = {
       header: {
         frame_id: 'map',
         stamp: { secs: 0, nsecs: 0 } // In real ROS this is set to the current time
@@ -106,7 +115,7 @@ class RosService {
         // Neutral orientation (quaternion [0,0,0,1] = looking along X)
         orientation: { x: 0.0, y: 0.0, z: 0.0, w: 1.0 } 
       }
-    });
+    };
 
     goalTopic.publish(goalMsg);
     console.log(`✅ Goal sent to ROS: X=${x.toFixed(2)}, Y=${y.toFixed(2)}`);

@@ -6,7 +6,7 @@ import { MapCanvas } from './map/MapCanvas';
 import { rosService } from './ros/rosService';
 import { useAppStore } from './store/useAppStore';
 
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 function App() {
   const { setConnectionStatus } = useAppStore();
